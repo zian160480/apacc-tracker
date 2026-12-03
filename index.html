@@ -770,7 +770,7 @@ tr:hover td { background: #fafbff; }
             <div id="pk-save-msg" style="display:none;padding:10px 14px;border-radius:6px;font-size:13px;margin-bottom:10px;"></div>
             <div style="display:flex;gap:10px;">
               <button class="btn btn-blue" onclick="simpanRumusanPerKriteria()">💾 Simpan Rumusan Kriteria Ini</button>
-              <button class="btn btn-outline" onclick="window.print()">🖨️ Cetak</button>
+              <button class="btn btn-outline" onclick="cetakRumusanKriteria()">🖨️ Cetak</button>
             </div>
           </div>
 
@@ -858,7 +858,7 @@ tr:hover td { background: #fafbff; }
         <div id="rumusan-save-msg" style="display:none;padding:10px 14px;border-radius:6px;font-size:13px;margin-bottom:12px;background:#d1fae5;color:#065f46;border-left:4px solid #10b981;"></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <button class="btn btn-blue" onclick="simpanRumusan()">💾 Simpan Rumusan Keseluruhan</button>
-          <button class="btn btn-outline" onclick="cetakLaporanPDF()">🖨️ Cetak / PDF</button>
+          <button class="btn btn-outline" onclick="cetakRumusanKeseluruhan()">🖨️ Cetak / PDF</button>
         </div>
       </div>
     </div>
@@ -1431,11 +1431,12 @@ async function loadEvidenceData() {
   }
 
   await loadAuditData();
+  // Muat dapatan audit untuk semua role supaya markah update di Dashboard
+  await loadDapatanAudit();
   if (currentRole === 'auditor') {
-    await loadDapatanAudit();
     renderBorangAudit();
   }
-  renderDashboard();
+  renderDashboard(); // render semula selepas auditData diisi dari dapatan
   renderChecker();
   renderPrediction();
   if (currentRole === 'admin') { loadPengguna(); }
@@ -2070,6 +2071,21 @@ async function simpanSemuaDapatan() {
     if (res.status === 'ok') {
       msg.style.display = 'inline';
       setTimeout(() => { msg.style.display = 'none'; }, 3000);
+      // Auto-kira semula markah per kriteria → update Dashboard
+      KRITERIA_DATA.forEach(k => {
+        let jumlah = 0;
+        k.indikator.forEach(ind => {
+          const d = dapatanAudit[ind.id];
+          if (d && d.markah !== undefined) jumlah += parseFloat(d.markah) || 0;
+        });
+        const adaDapatan = k.indikator.some(ind => dapatanAudit[ind.id]?.markah !== undefined);
+        if (adaDapatan) {
+          if (!auditData[k.id]) auditData[k.id] = {};
+          auditData[k.id].markah = jumlah;
+          auditData[k.id]._dariDapatan = true;
+        }
+      });
+      renderDashboard();
     } else { alert('❌ ' + (res.mesej || 'Gagal simpan')); }
   } catch(e) { alert('❌ Gagal sambung ke pelayan.'); }
 }
@@ -2285,6 +2301,27 @@ async function loadDapatanAudit() {
     const res = await apiCall({ action: 'getDapatanAudit', auditorId: currentUser });
     if (res.status === 'ok' && res.data) {
       dapatanAudit = res.data;
+      // ── Auto-kira markah per kriteria dari dapatan indikator ──
+      // Ini menghubungkan Borang Audit (auditor) → Markah Audit Dalaman (dashboard)
+      KRITERIA_DATA.forEach(k => {
+        let jumlahMarkah = 0;
+        k.indikator.forEach(ind => {
+          const d = dapatanAudit[ind.id];
+          if (d && d.markah !== undefined) {
+            jumlahMarkah += parseFloat(d.markah) || 0;
+          }
+        });
+        // Hanya update auditData jika ada dapatan untuk kriteria ini
+        const adaDapatan = k.indikator.some(ind => dapatanAudit[ind.id]?.markah !== undefined);
+        if (adaDapatan) {
+          if (!auditData[k.id]) auditData[k.id] = {};
+          // Jangan overwrite kalau admin dah set markah secara manual
+          if (auditData[k.id].markah === undefined || auditData[k.id]._dariDapatan) {
+            auditData[k.id].markah = jumlahMarkah;
+            auditData[k.id]._dariDapatan = true; // flag supaya tahu ia auto-kira
+          }
+        }
+      });
     }
   } catch(e) {}
 }
@@ -2802,6 +2839,265 @@ function renderLaporan() {
     <td style="padding:10px 12px;text-align:center;" colspan="2">${totalMedal.label}</td>
   </tr></tbody></table>`;
   document.getElementById('laporan-content').innerHTML = html;
+}
+
+function cetakRumusanKriteria() {
+  const kritId   = document.getElementById('rumusan-pilih-kriteria').value;
+  const auditor  = document.getElementById('pk-auditor').value || '—';
+  const tarikh   = document.getElementById('pk-tarikh').value || '—';
+  const keputusan= document.getElementById('pk-keputusan').value || '—';
+  const bilInd   = document.getElementById('pk-bil-ind').value || '—';
+  const finding  = document.getElementById('pk-finding').value || '—';
+  const kelemahan= document.getElementById('pk-kelemahan').value || '—';
+  const syor     = document.getElementById('pk-syor').value || '—';
+  const label    = document.getElementById('rumusan-pk-label').textContent || '';
+
+  const KEPUTUSAN_COLOR = {
+    'Conformance': '#155724', 'Minor Non-Conformance': '#856404',
+    'Major Non-Conformance': '#721c24', 'Observation': '#0c5460'
+  };
+  const KEPUTUSAN_BG = {
+    'Conformance': '#d4edda', 'Minor Non-Conformance': '#fff3cd',
+    'Major Non-Conformance': '#f8d7da', 'Observation': '#d1ecf1'
+  };
+  const kColor = KEPUTUSAN_COLOR[keputusan] || '#333';
+  const kBg    = KEPUTUSAN_BG[keputusan]    || '#f8f9fa';
+
+  const html = `<!DOCTYPE html>
+<html lang="ms"><head>
+<meta charset="UTF-8">
+<title>Rumusan Audit — ${label}</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: white; color: #1a1a2e; padding: 32px; font-size: 13px; }
+  .header { border-bottom: 3px solid #1b4f72; padding-bottom: 14px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end; }
+  .header h1 { font-size: 18px; color: #1b4f72; font-weight: 800; }
+  .header .sub { font-size: 11px; color: #888; margin-top: 3px; }
+  .header .logo { font-size: 32px; }
+  .badge { display: inline-block; border-radius: 6px; padding: 4px 16px; font-size: 12px; font-weight: 800; letter-spacing: 0.5px; background: ${kBg}; color: ${kColor}; border: 1px solid ${kColor}; }
+  .krit-label { background: #eef4fb; border-left: 4px solid #1b4f72; padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 13px; font-weight: 700; color: #1b4f72; margin-bottom: 18px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .field label { font-size: 10px; font-weight: 700; color: #888; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px; }
+  .field .val { font-size: 13px; color: #1a1a2e; font-weight: 600; padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; background: #f8faff; min-height: 36px; }
+  .field.full { grid-column: 1 / -1; }
+  .field .val.textarea { white-space: pre-wrap; min-height: 70px; }
+  .footer { margin-top: 40px; border-top: 1px solid #ddd; padding-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .sign-box { text-align: center; }
+  .sign-box .sign-line { border-top: 1.5px solid #333; margin-top: 48px; margin-bottom: 6px; }
+  .sign-box .sign-label { font-size: 11px; color: #555; }
+  .watermark { text-align: center; font-size: 10px; color: #ccc; margin-top: 24px; }
+  @media print { body { padding: 20px; } }
+</style>
+</head><body>
+  <div class="header">
+    <div>
+      <div class="logo">🏆</div>
+      <h1>APACC Evidence Tracker PKB</h1>
+      <div class="sub">Rumusan Audit Dalaman — ${new Date().toLocaleDateString('ms-MY', {day:'2-digit',month:'long',year:'numeric'})}</div>
+    </div>
+    <div style="text-align:right;">
+      <div class="badge">${keputusan}</div>
+      <div style="font-size:11px;color:#888;margin-top:6px;">${bilInd} indikator dinilai</div>
+    </div>
+  </div>
+
+  <div class="krit-label">${label}</div>
+
+  <div class="grid2">
+    <div class="field">
+      <label>Nama Auditor</label>
+      <div class="val">${auditor}</div>
+    </div>
+    <div class="field">
+      <label>Tarikh Audit</label>
+      <div class="val">${tarikh}</div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="field full">
+      <label>Penemuan / Finding</label>
+      <div class="val textarea">${finding}</div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="field">
+      <label>Kelemahan / Weakness</label>
+      <div class="val textarea">${kelemahan}</div>
+    </div>
+    <div class="field">
+      <label>Syor Penambahbaikan</label>
+      <div class="val textarea">${syor}</div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="sign-box">
+      <div class="sign-line"></div>
+      <div class="sign-label">Tandatangan Auditor<br><strong>${auditor}</strong></div>
+    </div>
+    <div class="sign-box">
+      <div class="sign-line"></div>
+      <div class="sign-label">Tandatangan Ketua Audit<br>&nbsp;</div>
+    </div>
+  </div>
+
+  <div class="watermark">APACC Evidence Tracker PKB — Dicetak: ${new Date().toLocaleString('ms-MY')}</div>
+  <script>window.onload = function(){ window.print(); }<\/script>
+</body></html>`;
+
+  const w = window.open('', '_blank', 'width=820,height=900');
+  w.document.write(html);
+  w.document.close();
+}
+
+function cetakRumusanKeseluruhan() {
+  const auditor   = document.getElementById('rumusan-auditor').value || '—';
+  const tarikh    = document.getElementById('rumusan-tarikh').value || '—';
+  const keputusan = document.getElementById('rumusan-keputusan').value || '—';
+  const finding   = document.getElementById('rumusan-finding').value || '—';
+  const kelemahan = document.getElementById('rumusan-kelemahan').value || '—';
+  const syor      = document.getElementById('rumusan-syor').value || '—';
+  const kesimpulan= document.getElementById('rumusan-kesimpulan').value || '—';
+
+  const KEPUTUSAN_COLOR = {
+    'Conformance': '#155724', 'Minor Non-Conformance': '#856404',
+    'Major Non-Conformance': '#721c24', 'Observation': '#0c5460'
+  };
+  const KEPUTUSAN_BG = {
+    'Conformance': '#d4edda', 'Minor Non-Conformance': '#fff3cd',
+    'Major Non-Conformance': '#f8d7da', 'Observation': '#d1ecf1'
+  };
+  const kColor = KEPUTUSAN_COLOR[keputusan] || '#333';
+  const kBg    = KEPUTUSAN_BG[keputusan]    || '#f8f9fa';
+
+  // Bina jadual ringkasan per kriteria
+  const KRIT_NAMA = {1:'Governance & Strategic Framework',2:'Teaching & Learning',3:'Technopreneurship & Research',4:'Human Resource',5:'Budgetary Allocation',6:'Student Support',7:'Industry-Academia-Community'};
+  let tableRows = '';
+  let selesai = 0;
+  [1,2,3,4,5,6,7].forEach(kid => {
+    const d = rumusanPerKriteria[kid];
+    if (!d) {
+      tableRows += `<tr><td><strong>K${kid}</strong> — ${KRIT_NAMA[kid]}</td><td colspan="3" style="color:#ccc;font-style:italic;">Belum diisi</td></tr>`;
+      return;
+    }
+    selesai++;
+    const kqColor = KEPUTUSAN_COLOR[d.keputusan] || '#555';
+    const kqBg    = KEPUTUSAN_BG[d.keputusan] || '#f8f8f8';
+    tableRows += `<tr>
+      <td><strong>K${kid}</strong> — ${KRIT_NAMA[kid]}</td>
+      <td style="text-align:center;">${d.tarikh || '—'}</td>
+      <td style="text-align:center;">${d.bilInd || '—'}</td>
+      <td style="text-align:center;"><span style="background:${kqBg};color:${kqColor};border-radius:4px;padding:2px 8px;font-size:11px;font-weight:700;">${d.keputusan || '—'}</span></td>
+    </tr>`;
+  });
+
+  const html = `<!DOCTYPE html>
+<html lang="ms"><head>
+<meta charset="UTF-8">
+<title>Rumusan Keseluruhan Laporan Audit APACC</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: white; color: #1a1a2e; padding: 32px; font-size: 13px; }
+  .header { border-bottom: 3px solid #1b4f72; padding-bottom: 14px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end; }
+  .header-left h1 { font-size: 18px; color: #1b4f72; font-weight: 800; margin-top: 6px; }
+  .header-left .sub { font-size: 11px; color: #888; margin-top: 3px; }
+  .header-left .logo { font-size: 32px; }
+  .badge { display: inline-block; border-radius: 6px; padding: 5px 18px; font-size: 13px; font-weight: 800; letter-spacing: 0.5px; background: ${kBg}; color: ${kColor}; border: 1.5px solid ${kColor}; }
+  .section-title { font-size: 12px; font-weight: 800; color: #1b4f72; text-transform: uppercase; letter-spacing: 0.8px; margin: 18px 0 8px; border-bottom: 1px solid #e0e8f4; padding-bottom: 4px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .field label { font-size: 10px; font-weight: 700; color: #888; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px; }
+  .field .val { font-size: 13px; color: #1a1a2e; padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; background: #f8faff; min-height: 36px; white-space: pre-wrap; }
+  .field.full { grid-column: 1 / -1; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 14px; }
+  th { background: #1b4f72; color: white; padding: 8px 10px; text-align: left; }
+  td { padding: 7px 10px; border-bottom: 1px solid #eee; }
+  tr:nth-child(even) td { background: #f8faff; }
+  .footer { margin-top: 40px; border-top: 1px solid #ddd; padding-top: 16px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+  .sign-box { text-align: center; }
+  .sign-box .sign-line { border-top: 1.5px solid #333; margin-top: 48px; margin-bottom: 6px; }
+  .sign-box .sign-label { font-size: 11px; color: #555; }
+  .watermark { text-align: center; font-size: 10px; color: #ccc; margin-top: 24px; }
+  @media print { body { padding: 20px; } }
+</style>
+</head><body>
+
+  <div class="header">
+    <div class="header-left">
+      <div class="logo">🏆</div>
+      <h1>APACC Evidence Tracker PKB</h1>
+      <div class="sub">Rumusan Keseluruhan Laporan Audit Dalaman &nbsp;|&nbsp; ${new Date().toLocaleDateString('ms-MY', {day:'2-digit',month:'long',year:'numeric'})}</div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:11px;color:#888;margin-bottom:6px;">Keputusan Keseluruhan</div>
+      <div class="badge">${keputusan}</div>
+      <div style="font-size:11px;color:#888;margin-top:8px;">${selesai}/7 kriteria disiapkan</div>
+    </div>
+  </div>
+
+  <div class="section-title">📋 Maklumat Audit</div>
+  <div class="grid2">
+    <div class="field">
+      <label>Ketua Audit</label>
+      <div class="val">${auditor}</div>
+    </div>
+    <div class="field">
+      <label>Tarikh Laporan</label>
+      <div class="val">${tarikh}</div>
+    </div>
+    <div class="field full">
+      <label>Skop Audit</label>
+      <div class="val">Kriteria 1, 2, 3, 4, 5, 6, 7 (Keseluruhan)</div>
+    </div>
+  </div>
+
+  <div class="section-title">📊 Ringkasan Per Kriteria</div>
+  <table>
+    <thead><tr><th>Kriteria</th><th>Tarikh</th><th>Bil. Indikator</th><th>Keputusan</th></tr></thead>
+    <tbody>${tableRows}</tbody>
+  </table>
+
+  <div class="section-title">🔍 Penemuan Utama / Overall Finding</div>
+  <div style="padding:10px 14px;border:1px solid #ddd;border-radius:6px;background:#f8faff;white-space:pre-wrap;margin-bottom:14px;min-height:60px;">${finding}</div>
+
+  <div class="grid2">
+    <div class="field">
+      <label>Kelemahan Utama / Major Weakness</label>
+      <div class="val">${kelemahan}</div>
+    </div>
+    <div class="field">
+      <label>Syor Penambahbaikan Utama</label>
+      <div class="val">${syor}</div>
+    </div>
+    <div class="field full">
+      <label>Kesimpulan / Conclusion</label>
+      <div class="val">${kesimpulan}</div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="sign-box">
+      <div class="sign-line"></div>
+      <div class="sign-label">Ketua Audit<br><strong>${auditor}</strong></div>
+    </div>
+    <div class="sign-box">
+      <div class="sign-line"></div>
+      <div class="sign-label">Pengetua / Pengarah<br>&nbsp;</div>
+    </div>
+    <div class="sign-box">
+      <div class="sign-line"></div>
+      <div class="sign-label">Tarikh Disahkan<br>&nbsp;</div>
+    </div>
+  </div>
+
+  <div class="watermark">APACC Evidence Tracker PKB — Dicetak: ${new Date().toLocaleString('ms-MY')}</div>
+  <script>window.onload = function(){ window.print(); }<\/script>
+</body></html>`;
+
+  const w = window.open('', '_blank', 'width=900,height=1000');
+  w.document.write(html);
+  w.document.close();
 }
 
 function cetakLaporanPDF() {
