@@ -241,16 +241,69 @@ tr:hover td { background: #fafbff; }
 .modal-close { float: right; cursor: pointer; font-size: 20px; color: #aaa; line-height: 1; }
 .modal-close:hover { color: #e74c3c; }
 
-/* ══ RESPONSIVE ══ */
+/* ══ RESPONSIVE MOBILE ══ */
 @media (max-width: 700px) {
   .pred-grid { grid-template-columns: 1fr; }
   .ind-row { grid-template-columns: 1fr 1fr; }
   .dash-grid { grid-template-columns: repeat(2, 1fr); }
+  .content { padding: 0 10px 60px; margin: 12px auto; }
+  .card { padding: 16px 14px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+  .topbar-title { font-size: 13px; }
+  .user-chip { font-size: 11px; padding: 4px 10px; }
+  .nav-bar { padding: 0 8px; }
+  .nav-tab { padding: 10px 10px; font-size: 11px; }
+  .modal-box { padding: 20px 16px; margin: 10px; max-width: calc(100% - 20px); }
+  .krit-title { font-size: 12px; }
+  table { font-size: 11px; }
+  th, td { padding: 7px 8px; }
+  /* Audit table — scroll horizontal */
+  .audit-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  /* Rumusan form grid */
+  #rpanel-perkriteria .grid-2col,
+  #pg-rumusan .grid-2col { grid-template-columns: 1fr !important; }
+  /* Chart containers */
+  .chart-wrap { flex-direction: column; }
+  .chart-wrap svg { max-width: 100%; }
 }
+@media (max-width: 480px) {
+  .dash-grid { grid-template-columns: repeat(2, 1fr); }
+  .dash-stat .num { font-size: 22px; }
+  .ind-row { grid-template-columns: 1fr; }
+  .btn { padding: 7px 11px; font-size: 12px; }
+  .topbar-right .user-chip { display: none; }
+}
+
+/* ══ PRINT / PDF ══ */
 @media print {
-  .topbar, .nav-bar, .btn, .btn-primary { display: none !important; }
-  body { background: white; }
+  .topbar, .nav-bar, .btn, .btn-primary,
+  #blast-banner, #loading-banner,
+  .btn-logout, [onclick="doLogout()"] { display: none !important; }
+  body { background: white; font-size: 12px; }
+  .content { max-width: 100%; padding: 0; margin: 0; }
+  .card { box-shadow: none; border: 1px solid #ddd; break-inside: avoid; margin-bottom: 14px; }
+  .page { display: block !important; }
+  /* Sembunyikan semua page kecuali yang aktif */
+  .page:not(.print-active) { display: none !important; }
+  .prog-fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  svg { overflow: visible; }
 }
+
+/* ══ CHART ══ */
+.chart-wrap {
+  display: flex; gap: 20px; flex-wrap: wrap;
+  align-items: flex-start; justify-content: center;
+  margin-top: 16px;
+}
+.chart-box {
+  background: #f8faff; border: 1.5px solid #e0e8f4;
+  border-radius: 12px; padding: 16px;
+  flex: 1; min-width: 260px;
+}
+.chart-box h3 { font-size: 13px; font-weight: 700; color: #1b4f72; margin-bottom: 12px; text-align: center; }
+
+/* ══ RESET PASS MODAL ══ */
+#modal-reset-pass .modal-box { max-width: 400px; }
 </style>
 </head>
 <body>
@@ -316,6 +369,7 @@ tr:hover td { background: #fafbff; }
     <div class="nav-tab non-auditor" onclick="showPage('pg-prediction')">🔮 Prediction</div>
     <div class="nav-tab" onclick="showPage('pg-reminder')">🔔 Reminder</div>
     <div class="nav-tab auditor-only" onclick="showPage('pg-audit')" style="display:none;">📝 Borang Audit</div>
+    <div class="nav-tab auditor-only" onclick="showPage('pg-rumusan')" style="display:none;">📊 Rumusan Keseluruhan</div>
     <div class="nav-tab admin-only" onclick="showPage('pg-blast')" style="display:none;">📢 Blast</div>
     <div class="nav-tab admin-only" onclick="showPage('pg-pengguna')" style="display:none;">👥 Pengguna</div>
     <div class="nav-tab admin-only" onclick="showPage('pg-laporan')" style="display:none;">📄 Laporan</div>
@@ -369,6 +423,37 @@ tr:hover td { background: #fafbff; }
         <div style="margin-top:20px;" id="prog-per-kriteria"></div>
       </div>
 
+      <!-- Ringkasan Markah Audit Dashboard -->
+      <div class="card" id="card-audit-summary">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+          <div>
+            <h2 style="margin-bottom:3px;">🔍 Ringkasan Markah Audit</h2>
+            <div class="hint" style="margin:0;">Perbandingan markah bukti (self-assessment) vs markah audit dalaman.</div>
+          </div>
+          <div id="audit-dash-jumlah-wrap" style="text-align:right;">
+            <div style="font-size:11px;color:#888;">Jumlah Audit</div>
+            <div style="font-size:22px;font-weight:900;color:#1b4f72;" id="audit-dash-jumlah">—</div>
+            <div style="font-size:11px;color:#aaa;" id="audit-dash-pct">— %</div>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead>
+              <tr style="background:#1b4f72;color:white;">
+                <th style="padding:8px 10px;text-align:left;">Kriteria</th>
+                <th style="padding:8px 10px;text-align:center;width:60px;">Maks</th>
+                <th style="padding:8px 10px;text-align:center;width:90px;">Markah Bukti</th>
+                <th style="padding:8px 10px;text-align:center;width:90px;">Markah Audit</th>
+                <th style="padding:8px 10px;text-align:center;width:60px;">Gap</th>
+                <th style="padding:8px 10px;min-width:120px;">Progress Audit</th>
+              </tr>
+            </thead>
+            <tbody id="audit-dash-tbody"></tbody>
+            <tfoot id="audit-dash-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
       <!-- Prediction Summary -->
       <div class="card non-auditor" id="card-pred-summary">
         <h2>🔮 Ramalan Pingat Semasa</h2>
@@ -387,6 +472,22 @@ tr:hover td { background: #fafbff; }
           <div>
             <div style="font-size:12px; color:#888; margin-bottom:4px;">Ramalan Pingat</div>
             <span class="medal-badge medal-none" id="pred-medal">—</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chart: Radar + Bar -->
+      <div class="card" id="card-charts">
+        <h2>📈 Graf Kemajuan Markah</h2>
+        <div class="hint">Radar chart — markah per kriteria berbanding maksimum. Bar chart — bukti vs audit.</div>
+        <div class="chart-wrap" id="chart-container">
+          <div class="chart-box" style="flex:0 0 300px;">
+            <h3>🕸️ Radar — 7 Kriteria</h3>
+            <div id="chart-radar"></div>
+          </div>
+          <div class="chart-box" style="flex:1;min-width:280px;">
+            <h3>📊 Bar — Bukti vs Audit</h3>
+            <div id="chart-bar"></div>
           </div>
         </div>
       </div>
@@ -417,6 +518,7 @@ tr:hover td { background: #fafbff; }
         <!-- Label sesi aktif -->
         <div id="audit-sesi-label" style="display:none;margin-bottom:10px;padding:8px 14px;background:#eef4fb;border-left:4px solid #2e86ab;border-radius:0 8px 8px 0;font-size:13px;font-weight:600;color:#1b4f72;"></div>
 
+        <div class="audit-scroll">
         <table style="width:100%;border-collapse:collapse;font-size:13px;">
           <thead>
             <tr style="background:#f5f7fa;">
@@ -439,6 +541,7 @@ tr:hover td { background: #fafbff; }
             </tr>
           </tfoot>
         </table>
+        </div>
 
         <!-- Jadual Perbandingan Sesi -->
         <div id="audit-perbandingan-wrap" style="display:none;margin-top:24px;">
@@ -597,28 +700,128 @@ tr:hover td { background: #fafbff; }
         <div id="audit-borang-container"></div>
       </div>
 
-      <!-- Rumusan Audit -->
+      <!-- Rumusan Audit — Per Kriteria sahaja -->
       <div class="card">
-        <h2>📋 Rumusan Laporan Audit</h2>
-        <div class="hint">Ringkasan keseluruhan dapatan audit — diisi oleh auditor selepas semua kriteria dinilai.</div>
+        <h2>📋 Rumusan Laporan Audit — Per Kriteria</h2>
+        <div class="hint">Isi rumusan untuk setiap kriteria (K1–K7) secara berasingan. Untuk rumusan keseluruhan, pergi ke tab <strong>📊 Rumusan Keseluruhan</strong> dalam nav bar.</div>
+
+        <div id="rpanel-perkriteria">
+          <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;">
+            <select id="rumusan-pilih-kriteria" onchange="muatRumusanKriteria(this.value)"
+              style="padding:8px 12px;border:1.5px solid #ddd;border-radius:8px;font-size:13px;min-width:280px;">
+              <option value="">— Pilih Kriteria —</option>
+              <option value="1">Kriteria 1 — Governance & Strategic Framework</option>
+              <option value="2">Kriteria 2 — Teaching & Learning</option>
+              <option value="3">Kriteria 3 — Technopreneurship & Research</option>
+              <option value="4">Kriteria 4 — Human Resource</option>
+              <option value="5">Kriteria 5 — Budgetary Allocation</option>
+              <option value="6">Kriteria 6 — Student Support</option>
+              <option value="7">Kriteria 7 — Industry-Academia-Community</option>
+            </select>
+          </div>
+
+          <div id="rumusan-perkriteria-form" style="display:none;">
+            <div style="background:#eef4fb;border-left:4px solid #1b4f72;border-radius:0 8px 8px 0;padding:10px 14px;margin-bottom:16px;font-size:13px;font-weight:700;color:#1b4f72;" id="rumusan-pk-label">—</div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:14px;">
+              <div>
+                <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Nama Auditor</label>
+                <input type="text" id="pk-auditor" placeholder="Nama penuh auditor"
+                  style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;">
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Tarikh Audit</label>
+                <input type="date" id="pk-tarikh"
+                  style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;">
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Keputusan Audit</label>
+                <select id="pk-keputusan" style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;">
+                  <option value="">-- Pilih --</option>
+                  <option value="Conformance">✅ Conformance</option>
+                  <option value="Minor Non-Conformance">⚠️ Minor Non-Conformance</option>
+                  <option value="Major Non-Conformance">❌ Major Non-Conformance</option>
+                  <option value="Observation">🔍 Observation</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Bilangan Indikator Dinilai</label>
+                <input type="number" id="pk-bil-ind" min="0" placeholder="0"
+                  style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;">
+              </div>
+            </div>
+            <div style="margin-bottom:12px;">
+              <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Penemuan / Finding</label>
+              <textarea id="pk-finding" rows="3" placeholder="Nyatakan penemuan utama untuk kriteria ini..."
+                style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;resize:vertical;"></textarea>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+              <div>
+                <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Kelemahan / Weakness</label>
+                <textarea id="pk-kelemahan" rows="3" placeholder="Kelemahan yang dikenal pasti..."
+                  style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;resize:vertical;"></textarea>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Syor Penambahbaikan</label>
+                <textarea id="pk-syor" rows="3" placeholder="Cadangan tindakan susulan..."
+                  style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;resize:vertical;"></textarea>
+              </div>
+            </div>
+            <div id="pk-save-msg" style="display:none;padding:10px 14px;border-radius:6px;font-size:13px;margin-bottom:10px;"></div>
+            <div style="display:flex;gap:10px;">
+              <button class="btn btn-blue" onclick="simpanRumusanPerKriteria()">💾 Simpan Rumusan Kriteria Ini</button>
+              <button class="btn btn-outline" onclick="window.print()">🖨️ Cetak</button>
+            </div>
+          </div>
+
+          <!-- Senarai rumusan per kriteria yang sudah disimpan -->
+          <div id="rumusan-pk-senarai" style="margin-top:20px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════
+         PAGE: RUMUSAN KESELURUHAN 📊 (Ketua Audit)
+    ══════════════════════════════════════════════ -->
+    <div id="pg-rumusan" class="page" style="display:none;">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:4px;">
+          <div>
+            <h2 style="margin-bottom:4px;">📊 Rumusan Keseluruhan Laporan Audit</h2>
+            <div class="hint">Ringkasan akhir merentas semua 7 kriteria — diisi oleh Ketua Audit selepas semua kriteria selesai dinilai.</div>
+          </div>
+          <button class="btn btn-outline btn-sm" onclick="showPage('pg-audit')">← Kembali ke Borang Audit</button>
+        </div>
+
+        <!-- Auto-ringkasan dari rumusan per kriteria -->
+        <div style="margin-bottom:20px;padding:16px;background:#f8faff;border:1.5px solid #d0dff5;border-radius:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <div style="font-size:13px;font-weight:700;color:#1b4f72;">📋 Ringkasan Automatik Rumusan Per Kriteria</div>
+            <button class="btn btn-outline btn-sm" onclick="renderAutoRingkasan()">🔄 Muat Semula</button>
+          </div>
+          <div id="rumusan-auto-ringkasan" style="font-size:12px;color:#555;">
+            <em style="color:#aaa;">— Klik 🔄 untuk muatkan ringkasan dari rumusan K1–K7. —</em>
+          </div>
+        </div>
+
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
           <div>
-            <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Nama Auditor</label>
-            <input type="text" id="rumusan-auditor" placeholder="Nama penuh auditor"
+            <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Nama Ketua Audit</label>
+            <input type="text" id="rumusan-auditor" placeholder="Nama penuh ketua audit"
               style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;">
           </div>
           <div>
-            <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Tarikh Audit</label>
+            <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Tarikh Laporan</label>
             <input type="date" id="rumusan-tarikh"
               style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;">
           </div>
           <div>
-            <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Kriteria Diaudit</label>
-            <input type="text" id="rumusan-kriteria" placeholder="Cth: Kriteria 1, 2, 3"
+            <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Skop Audit</label>
+            <input type="text" id="rumusan-kriteria" value="Kriteria 1, 2, 3, 4, 5, 6, 7 (Keseluruhan)"
               style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;" readonly>
           </div>
           <div>
-            <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Keputusan Audit</label>
+            <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Keputusan Audit Keseluruhan</label>
             <select id="rumusan-keputusan" style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;">
               <option value="">-- Pilih --</option>
               <option value="Conformance">✅ Conformance</option>
@@ -628,25 +831,34 @@ tr:hover td { background: #fafbff; }
             </select>
           </div>
         </div>
-        <div style="margin-bottom:12px;">
-          <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Penemuan / Finding Utama</label>
-          <textarea id="rumusan-finding" rows="3" placeholder="Nyatakan penemuan utama semasa audit..."
+
+        <div style="margin-bottom:14px;">
+          <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Penemuan Utama Keseluruhan / Overall Finding</label>
+          <textarea id="rumusan-finding" rows="4" placeholder="Rumusan penemuan utama merentas semua 7 kriteria..."
             style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;resize:vertical;"></textarea>
         </div>
-        <div style="margin-bottom:12px;">
-          <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Kelemahan / Weakness</label>
-          <textarea id="rumusan-kelemahan" rows="3" placeholder="Senaraikan kelemahan yang dikenal pasti..."
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;">
+          <div>
+            <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Kelemahan Utama / Major Weakness</label>
+            <textarea id="rumusan-kelemahan" rows="4" placeholder="Kelemahan kritikal yang perlu ditangani segera..."
+              style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;resize:vertical;"></textarea>
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Syor Penambahbaikan Utama / Key Recommendation</label>
+            <textarea id="rumusan-syor" rows="4" placeholder="Cadangan utama kepada pihak pengurusan..."
+              style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;resize:vertical;"></textarea>
+          </div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Kesimpulan / Conclusion</label>
+          <textarea id="rumusan-kesimpulan" rows="4" placeholder="Kesimpulan akhir audit — adakah institusi bersedia untuk APACC Diamond?"
             style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;resize:vertical;"></textarea>
         </div>
-        <div style="margin-bottom:12px;">
-          <label style="font-size:12px;font-weight:700;color:#555;display:block;margin-bottom:5px;">Syor Penambahbaikan / Recommendation</label>
-          <textarea id="rumusan-syor" rows="3" placeholder="Cadangan penambahbaikan untuk tindakan susulan..."
-            style="width:100%;padding:8px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:13px;resize:vertical;"></textarea>
-        </div>
-        <div id="rumusan-save-msg" style="display:none;padding:10px 14px;border-radius:6px;font-size:13px;margin-bottom:10px;background:#d1fae5;color:#065f46;border-left:4px solid #10b981;"></div>
-        <div style="display:flex;gap:10px;">
-          <button class="btn btn-blue" onclick="simpanRumusan()">💾 Simpan Rumusan</button>
-          <button class="btn btn-outline" onclick="window.print()">🖨️ Cetak Laporan</button>
+
+        <div id="rumusan-save-msg" style="display:none;padding:10px 14px;border-radius:6px;font-size:13px;margin-bottom:12px;background:#d1fae5;color:#065f46;border-left:4px solid #10b981;"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn btn-blue" onclick="simpanRumusan()">💾 Simpan Rumusan Keseluruhan</button>
+          <button class="btn btn-outline" onclick="cetakLaporanPDF()">🖨️ Cetak / PDF</button>
         </div>
       </div>
     </div>
@@ -658,10 +870,12 @@ tr:hover td { background: #fafbff; }
         <div style="display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap;">
           <button class="btn btn-blue" onclick="openModalTambahPengguna()">➕ Tambah Pengguna</button>
         </div>
+        <div class="audit-scroll">
         <table>
           <thead><tr><th>Nama</th><th>ID</th><th>Peranan</th><th>Kriteria</th><th>Tindakan</th></tr></thead>
           <tbody id="tb-pengguna"></tbody>
         </table>
+        </div>
       </div>
     </div>
 
@@ -813,6 +1027,34 @@ tr:hover td { background: #fafbff; }
 </div>
 
 <!-- ════════════════════════════════
+     MODAL RESET KATA LALUAN
+════════════════════════════════ -->
+<div class="modal-overlay" id="modal-reset-pass">
+  <div class="modal-box" style="max-width:400px;">
+    <span class="modal-close" onclick="closeModal('modal-reset-pass')">✕</span>
+    <div class="modal-title">🔐 Reset Kata Laluan</div>
+    <div style="font-size:13px;color:#555;margin-bottom:14px;">
+      Tetapkan kata laluan baru untuk: <strong id="reset-pass-nama">—</strong>
+      <span style="font-size:11px;color:#aaa;display:block;margin-top:3px;" id="reset-pass-id">—</span>
+    </div>
+    <div class="form-field">
+      <label>Kata Laluan Baru</label>
+      <input type="password" id="reset-pass-new" placeholder="Minimum 6 aksara">
+    </div>
+    <div class="form-field">
+      <label>Sahkan Kata Laluan</label>
+      <input type="password" id="reset-pass-confirm" placeholder="Taip semula" onkeydown="if(event.key==='Enter')simpanResetPass()">
+    </div>
+    <div id="reset-pass-err" class="login-msg err" style="display:none;margin-bottom:10px;"></div>
+    <div style="display:flex;gap:10px;margin-top:4px;">
+      <button class="btn btn-blue" style="flex:1;" onclick="simpanResetPass()">🔑 Simpan Kata Laluan Baru</button>
+      <button class="btn btn-outline" onclick="closeModal('modal-reset-pass')">Batal</button>
+    </div>
+    <div id="reset-pass-ok" style="display:none;padding:10px;border-radius:6px;font-size:13px;background:#d1fae5;color:#065f46;margin-top:10px;"></div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════
      MODAL UPLOAD BUKTI
 ════════════════════════════════ -->
 <div class="modal-overlay" id="modal-bukti">
@@ -844,7 +1086,7 @@ tr:hover td { background: #fafbff; }
 // ═══════════════════════════════════════════════════════
 // TETAPAN API
 // ═══════════════════════════════════════════════════════
-const API_URL = 'https://script.google.com/macros/s/AKfycbyT3y0BF_sqTt7GOABICHEqu9WUTOj6CY1tnNWRQlB7hSyvtwNIaFI08s15SqRJw8Oe/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbzsap-cpvNp7RM6V2g9o8QwtxjSUuVDVWiVEZvqPQpRaMageQwYxu7t8tHO9MelV4uX/exec';
 
 // ═══════════════════════════════════════════════════════
 // DATA INDIKATOR APACC 7 KRITERIA
@@ -1050,6 +1292,18 @@ let auditData = {};       // { kriteria_id: { markah, nota } } — sesi aktif se
 let auditSesiList = [];   // [ { sesiId, nama, tarikh, kriteria: { k_id: {markah,nota} } } ]
 let auditSesiAktif = null; // sesiId sesi yang sedang dipilih
 
+// ── LocalStorage helpers ──
+const LS_KEY = 'apacc_evidence_cache';
+function saveEvidenceCache() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(evidenceData)); } catch(e) {}
+}
+function loadEvidenceCache() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) evidenceData = JSON.parse(raw);
+  } catch(e) {}
+}
+
 // ═══════════════════════════════════════════════════════
 // LOGIN
 // ═══════════════════════════════════════════════════════
@@ -1124,13 +1378,10 @@ function startApp() {
   if (currentRole === 'auditor' && currentKriteria > 0) {
     const sel = document.getElementById('audit-filter-kriteria');
     if (sel) sel.value = String(currentKriteria);
-    const kObj = KRITERIA_DATA.find(k => k.id === currentKriteria);
-    const rk = document.getElementById('rumusan-kriteria');
-    if (rk && kObj) rk.value = `Kriteria ${kObj.id} — ${kObj.nama}`;
   }
 
   loadBlastActive();
-  loadEvidenceData();
+  loadEvidenceData(); // akan load cache dulu, kemudian fetch dari API
 }
 
 function doLogout() {
@@ -1145,7 +1396,11 @@ function doLogout() {
 // API
 // ═══════════════════════════════════════════════════════
 async function apiCall(payload) {
-  const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) });
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    redirect: 'follow',
+    body: JSON.stringify(payload)
+  });
   return await res.json();
 }
 
@@ -1153,15 +1408,28 @@ async function apiCall(payload) {
 // LOAD DATA
 // ═══════════════════════════════════════════════════════
 async function loadEvidenceData() {
+  // 1. Muat dari cache dahulu supaya UI terus ada data
+  loadEvidenceCache();
+  renderDashboard();
+  renderChecker();
+  renderPrediction();
+
+  // 2. Cuba ambil dari Google Sheet (data terkini)
+  showLoadingBanner('⏳ Memuat data dari pelayan...');
   try {
     const res = await apiCall({ action: 'getEvidence' });
-    if (res.status === 'ok') {
-      evidenceData = res.data || {};
+    if (res.status === 'ok' && res.data && Object.keys(res.data).length > 0) {
+      evidenceData = res.data;
+      saveEvidenceCache(); // simpan ke localStorage sebagai cache
+    } else if (res.status === 'ok' && Object.keys(evidenceData).length === 0) {
+      evidenceData = {};
     }
+    hideLoadingBanner();
   } catch(e) {
-    // Gunakan data tempatan jika API gagal
-    evidenceData = {};
+    hideLoadingBanner('⚠️ Gagal sambung pelayan — menggunakan data tempatan (cache).');
+    // Kekal gunakan cache yang sudah dimuatkan
   }
+
   await loadAuditData();
   if (currentRole === 'auditor') {
     await loadDapatanAudit();
@@ -1171,6 +1439,29 @@ async function loadEvidenceData() {
   renderChecker();
   renderPrediction();
   if (currentRole === 'admin') { loadPengguna(); }
+}
+
+function showLoadingBanner(msg) {
+  let el = document.getElementById('loading-banner');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'loading-banner';
+    el.style.cssText = 'position:fixed;bottom:16px;right:16px;background:#1b4f72;color:white;padding:10px 18px;border-radius:10px;font-size:13px;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,0.25);';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+function hideLoadingBanner(msg) {
+  const el = document.getElementById('loading-banner');
+  if (!el) return;
+  if (msg) {
+    el.textContent = msg;
+    el.style.background = '#e67e22';
+    setTimeout(() => { el.style.display = 'none'; }, 4000);
+  } else {
+    el.style.display = 'none';
+  }
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1269,6 +1560,57 @@ function renderDashboard() {
   document.getElementById('audit-jumlah-markah').textContent = jumlahAudit.toFixed(0);
   document.getElementById('audit-jumlah-pct').textContent    = auditPct + '%';
 
+  // ── Ringkasan Markah Audit Dashboard Card ──
+  let dashAuditRows = '';
+  let dashJumlahBukti = 0, dashJumlahAudit = 0;
+  KRITERIA_DATA.forEach((k, i) => {
+    let kBuktiSkor = 0;
+    k.indikator.forEach(ind => { kBuktiSkor += parseFloat((evidenceData[ind.id] || {}).markah || 0); });
+    const ad = auditData[k.id] || {};
+    const kAuditSkor = ad.markah !== undefined ? parseFloat(ad.markah) : null;
+    dashJumlahBukti += kBuktiSkor;
+    dashJumlahAudit += kAuditSkor !== null ? kAuditSkor : 0;
+
+    const auditPctK  = kAuditSkor !== null && k.maxTotal > 0 ? (kAuditSkor / k.maxTotal) * 100 : 0;
+    const progCls    = kAuditSkor === null ? 'prog-red' : auditPctK >= 95 ? 'prog-diamond' : auditPctK >= 90 ? 'prog-green' : auditPctK >= 70 ? 'prog-yellow' : auditPctK >= 50 ? 'prog-orange' : 'prog-red';
+    const gap        = kAuditSkor !== null ? (kAuditSkor - kBuktiSkor) : null;
+    const gapTxt     = gap === null ? '—' : (gap > 0 ? `<span style="color:#27ae60;font-weight:700;">+${gap.toFixed(0)}</span>` : gap < 0 ? `<span style="color:#e74c3c;font-weight:700;">${gap.toFixed(0)}</span>` : `<span style="color:#aaa;">0</span>`);
+    const auditTxt   = kAuditSkor !== null ? `<span style="font-weight:700;color:#1b4f72;">${kAuditSkor.toFixed(0)}</span><span style="font-size:10px;color:#aaa;"> (${auditPctK.toFixed(0)}%)</span>` : '<span style="color:#ccc;font-size:11px;">— belum diaudit</span>';
+    const bg         = i % 2 === 0 ? '' : 'background:#f8faff;';
+
+    dashAuditRows += `
+      <tr style="${bg}">
+        <td style="padding:7px 10px;"><strong style="color:#0d1b2a;">K${k.id}</strong> <span style="color:#555;">${k.nama}</span></td>
+        <td style="padding:7px 10px;text-align:center;color:#888;">${k.maxTotal}</td>
+        <td style="padding:7px 10px;text-align:center;font-weight:700;color:#2e86ab;">${kBuktiSkor.toFixed(0)}</td>
+        <td style="padding:7px 10px;text-align:center;">${auditTxt}</td>
+        <td style="padding:7px 10px;text-align:center;">${gapTxt}</td>
+        <td style="padding:7px 10px;">
+          <div class="prog-track" style="height:8px;margin:0;">
+            <div class="prog-fill ${progCls}" style="width:${Math.min(auditPctK,100).toFixed(1)}%;"></div>
+          </div>
+        </td>
+      </tr>`;
+  });
+
+  const dashAuditPct  = JUMLAH_MAX > 0 ? ((dashJumlahAudit / JUMLAH_MAX) * 100).toFixed(1) : '—';
+  const dashAuditMedal = getMedal(dashJumlahAudit);
+  const dashGapTotal   = dashJumlahAudit - dashJumlahBukti;
+  const dashGapTxt     = dashGapTotal > 0 ? `<span style="color:#27ae60;font-weight:700;">+${dashGapTotal.toFixed(0)}</span>` : dashGapTotal < 0 ? `<span style="color:#e74c3c;font-weight:700;">${dashGapTotal.toFixed(0)}</span>` : '<span style="color:#aaa;">0</span>';
+
+  document.getElementById('audit-dash-tbody').innerHTML   = dashAuditRows;
+  document.getElementById('audit-dash-tfoot').innerHTML   = `
+    <tr style="background:#1b4f72;color:white;font-weight:700;">
+      <td style="padding:9px 10px;">JUMLAH</td>
+      <td style="padding:9px 10px;text-align:center;">1000</td>
+      <td style="padding:9px 10px;text-align:center;">${dashJumlahBukti.toFixed(0)}</td>
+      <td style="padding:9px 10px;text-align:center;">${dashJumlahAudit.toFixed(0)} (${dashAuditPct}%)</td>
+      <td style="padding:9px 10px;text-align:center;">${dashGapTxt}</td>
+      <td style="padding:9px 10px;"><span class="medal-badge ${dashAuditMedal.cls}" style="font-size:11px;">${dashAuditMedal.label}</span></td>
+    </tr>`;
+  document.getElementById('audit-dash-jumlah').textContent = dashJumlahAudit.toFixed(0);
+  document.getElementById('audit-dash-pct').textContent    = dashAuditPct + ' %';
+
   // Prediction summary
   const platinumMin = MEDAL_THRESHOLD.platinum;
   const platinumPct = Math.min((skorKini / platinumMin) * 100, 100);
@@ -1314,6 +1656,9 @@ function renderDashboard() {
       </div>`;
   });
   document.getElementById('kriteria-overview').innerHTML = html;
+
+  // Render charts (non-blocking)
+  setTimeout(renderCharts, 50);
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1496,14 +1841,25 @@ async function simpanBukti() {
   const markah  = parseFloat(document.getElementById('bukti-markah').value) || 0;
   const nota    = document.getElementById('bukti-nota').value.trim();
   const err     = document.getElementById('bukti-err');
+  const btn     = document.querySelector('#modal-bukti .btn-blue');
 
-  // Simpan ke evidenceData tempatan
+  // Simpan ke evidenceData tempatan + cache
   evidenceData[indId] = { dokumen, status, markah, nota };
+  saveEvidenceCache();
 
-  // Cuba hantar ke API
+  // Cuba hantar ke Google Sheet
+  if (btn) { btn.textContent = '⏳ Menyimpan...'; btn.disabled = true; }
   try {
-    await apiCall({ action: 'simpanEvidence', indId, dokumen, status, markah, nota, oleh: currentUser });
-  } catch(e) {}
+    const res = await apiCall({ action: 'simpanBukti', indId, dokumen, status, markah, nota, userId: currentUser });
+    if (res && res.status !== 'ok') {
+      showErr(err, 'Tersimpan tempatan sahaja. Pelayan: ' + (res.mesej || 'Ralat'));
+      err.style.display = 'block';
+    }
+  } catch(e) {
+    showErr(err, 'Tersimpan tempatan (cache). Semak sambungan internet.');
+    err.style.display = 'block';
+  }
+  if (btn) { btn.textContent = '💾 Simpan'; btn.disabled = false; }
 
   closeModal('modal-bukti');
   renderDashboard();
@@ -1512,12 +1868,20 @@ async function simpanBukti() {
 }
 
 async function simpanSemua() {
+  saveEvidenceCache(); // simpan ke localStorage dahulu
+  const btn = document.querySelector('[onclick="simpanSemua()"]');
+  if (btn) { btn.textContent = '⏳ Menyimpan...'; btn.disabled = true; }
   try {
-    await apiCall({ action: 'simpanSemuaEvidence', data: evidenceData, oleh: currentUser });
-    alert('✅ Data berjaya disimpan ke pelayan.');
+    const res = await apiCall({ action: 'simpanSemuaEvidence', data: evidenceData, oleh: currentUser });
+    if (res && res.status === 'ok') {
+      alert(`✅ ${res.dikemas || Object.keys(evidenceData).length} rekod berjaya disimpan ke Google Sheet.`);
+    } else {
+      alert('⚠️ ' + (res?.mesej || 'Ralat pelayan') + '\n(Data telah disimpan dalam cache tempatan)');
+    }
   } catch(e) {
-    alert('⚠️ Simpan tempatan sahaja — API tidak bersambung.');
+    alert('⚠️ Gagal sambung ke pelayan.\nData disimpan dalam cache — akan dihantar semula apabila sambungan pulih.');
   }
+  if (btn) { btn.textContent = '💾 Simpan Semua'; btn.disabled = false; }
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1535,9 +1899,12 @@ function renderPengguna(senarai) {
     <tr>
       <td>${p.nama}</td>
       <td><code>${p.id}</code></td>
-      <td>${p.peranan}</td>
+      <td>${p.role || p.peranan || '—'}</td>
       <td>${p.kriteria == 0 ? 'Semua' : 'Kriteria ' + p.kriteria}</td>
-      <td><button class="btn btn-red btn-sm" onclick="hapusPengguna('${p.id}')">🗑️ Hapus</button></td>
+      <td style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-outline btn-sm" onclick="bukaResetPass('${p.id}','${p.nama}')">🔐 Reset Pass</button>
+        <button class="btn btn-red btn-sm" onclick="hapusPengguna('${p.id}')">🗑️ Hapus</button>
+      </td>
     </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:#888;">Tiada pengguna.</td></tr>';
 }
 
@@ -1707,18 +2074,191 @@ async function simpanSemuaDapatan() {
   } catch(e) { alert('❌ Gagal sambung ke pelayan.'); }
 }
 
+// ═══════════════════════════════════════════════════════
+// RUMUSAN LAPORAN AUDIT — Tab switcher + Per Kriteria + Keseluruhan
+// ═══════════════════════════════════════════════════════
+let rumusanPerKriteria = {}; // { kritId: { auditor, tarikh, keputusan, bilInd, finding, kelemahan, syor } }
+
+function muatRumusanKriteria(kritId) {
+  const form = document.getElementById('rumusan-perkriteria-form');
+  if (!kritId) { form.style.display = 'none'; return; }
+  form.style.display = 'block';
+
+  const KRIT_NAMA = {
+    1:'Kriteria 1 — Governance & Strategic Framework',
+    2:'Kriteria 2 — Teaching & Learning',
+    3:'Kriteria 3 — Technopreneurship & Research',
+    4:'Kriteria 4 — Human Resource',
+    5:'Kriteria 5 — Budgetary Allocation',
+    6:'Kriteria 6 — Student Support',
+    7:'Kriteria 7 — Industry-Academia-Community'
+  };
+  document.getElementById('rumusan-pk-label').textContent = '📄 Rumusan untuk: ' + (KRIT_NAMA[kritId] || 'Kriteria ' + kritId);
+
+  // Muat data tersimpan jika ada
+  const d = rumusanPerKriteria[kritId] || {};
+  document.getElementById('pk-auditor').value  = d.auditor  || (document.getElementById('rumusan-auditor')?.value || '');
+  document.getElementById('pk-tarikh').value   = d.tarikh   || '';
+  document.getElementById('pk-keputusan').value= d.keputusan|| '';
+  document.getElementById('pk-bil-ind').value  = d.bilInd   || '';
+  document.getElementById('pk-finding').value  = d.finding  || '';
+  document.getElementById('pk-kelemahan').value= d.kelemahan|| '';
+  document.getElementById('pk-syor').value     = d.syor     || '';
+  document.getElementById('pk-save-msg').style.display = 'none';
+
+  renderRumusanPKSenarai();
+}
+
+async function simpanRumusanPerKriteria() {
+  const kritId = document.getElementById('rumusan-pilih-kriteria').value;
+  const el = document.getElementById('pk-save-msg');
+  if (!kritId) { showPKMsg(el, '⚠️ Sila pilih kriteria dahulu.', 'warn'); return; }
+
+  const auditor  = document.getElementById('pk-auditor').value.trim();
+  const tarikh   = document.getElementById('pk-tarikh').value;
+  if (!auditor || !tarikh) { showPKMsg(el, '⚠️ Sila isi nama auditor dan tarikh.', 'warn'); return; }
+
+  const data = {
+    auditor,
+    tarikh,
+    keputusan: document.getElementById('pk-keputusan').value,
+    bilInd:    document.getElementById('pk-bil-ind').value,
+    finding:   document.getElementById('pk-finding').value.trim(),
+    kelemahan: document.getElementById('pk-kelemahan').value.trim(),
+    syor:      document.getElementById('pk-syor').value.trim()
+  };
+
+  // Simpan ke state tempatan
+  rumusanPerKriteria[kritId] = data;
+
+  // Simpan ke Google Sheet
+  const btn = document.querySelector('[onclick="simpanRumusanPerKriteria()"]');
+  if (btn) { btn.textContent = '⏳ Menyimpan...'; btn.disabled = true; }
+  try {
+    const res = await apiCall({
+      action:    'simpanRumusanPerKriteria',
+      auditorId: currentUser,
+      kritId,
+      ...data
+    });
+    if (res.status === 'ok') {
+      showPKMsg(el, '✅ Rumusan Kriteria ' + kritId + ' berjaya disimpan!', 'ok');
+    } else {
+      showPKMsg(el, '⚠️ Tersimpan tempatan sahaja. ' + (res.mesej || ''), 'warn');
+    }
+  } catch(e) {
+    showPKMsg(el, '⚠️ Tersimpan tempatan sahaja (gagal sambung pelayan).', 'warn');
+  }
+  if (btn) { btn.textContent = '💾 Simpan Rumusan Kriteria Ini'; btn.disabled = false; }
+  renderRumusanPKSenarai();
+}
+
+function showPKMsg(el, msg, type) {
+  const styles = {
+    ok:   { bg: '#d1fae5', color: '#065f46', border: '#10b981' },
+    warn: { bg: '#fff3cd', color: '#856404', border: '#ffc107' },
+    err:  { bg: '#fee2e2', color: '#991b1b', border: '#ef4444' }
+  };
+  const s = styles[type] || styles.warn;
+  el.textContent = msg;
+  el.style.background  = s.bg;
+  el.style.color       = s.color;
+  el.style.borderLeft  = '4px solid ' + s.border;
+  el.style.padding     = '10px 14px';
+  el.style.borderRadius= '6px';
+  el.style.fontSize    = '13px';
+  el.style.display     = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 4000);
+}
+
+function renderRumusanPKSenarai() {
+  const el = document.getElementById('rumusan-pk-senarai');
+  if (!el) return;
+  const keys = Object.keys(rumusanPerKriteria);
+  if (keys.length === 0) { el.innerHTML = ''; return; }
+
+  const KRIT_NAMA = {1:'Governance',2:'Teaching & Learning',3:'Technopreneurship',4:'Human Resource',5:'Budgetary Allocation',6:'Student Support',7:'Industry-Academia'};
+  const KEPUTUSAN_BADGE = {
+    'Conformance':         '<span style="background:#d4edda;color:#155724;border-radius:6px;padding:2px 10px;font-size:11px;font-weight:700;">✅ Conformance</span>',
+    'Minor Non-Conformance': '<span style="background:#fff3cd;color:#856404;border-radius:6px;padding:2px 10px;font-size:11px;font-weight:700;">⚠️ Minor NC</span>',
+    'Major Non-Conformance': '<span style="background:#f8d7da;color:#721c24;border-radius:6px;padding:2px 10px;font-size:11px;font-weight:700;">❌ Major NC</span>',
+    'Observation':         '<span style="background:#d1ecf1;color:#0c5460;border-radius:6px;padding:2px 10px;font-size:11px;font-weight:700;">🔍 Observation</span>'
+  };
+
+  let html = `<div style="font-size:13px;font-weight:700;color:#1b4f72;margin-bottom:10px;padding-top:16px;border-top:2px solid #e8ecf4;">
+    📌 Rumusan Tersimpan (${keys.length}/7 kriteria)
+  </div>`;
+  html += '<div style="display:grid;gap:10px;">';
+  [1,2,3,4,5,6,7].forEach(kid => {
+    const d = rumusanPerKriteria[kid];
+    if (!d) return;
+    const badge = KEPUTUSAN_BADGE[d.keputusan] || '';
+    html += `
+      <div style="border:1.5px solid #e0e6f0;border-radius:10px;padding:14px 16px;background:#f8faff;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:200px;">
+          <div style="font-weight:700;font-size:13px;color:#0d1b2a;margin-bottom:4px;">K${kid}: ${KRIT_NAMA[kid] || ''}</div>
+          <div style="font-size:12px;color:#888;">${d.tarikh || '—'} &nbsp;•&nbsp; Auditor: ${d.auditor || '—'} ${d.bilInd ? '&nbsp;•&nbsp; ' + d.bilInd + ' indikator' : ''}</div>
+          ${d.finding ? `<div style="font-size:12px;color:#555;margin-top:5px;font-style:italic;">"${d.finding.substring(0,80)}${d.finding.length>80?'...':''}"</div>` : ''}
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          ${badge}
+          <button class="btn btn-outline btn-sm" onclick="document.getElementById('rumusan-pilih-kriteria').value='${kid}';muatRumusanKriteria('${kid}')">✏️ Edit</button>
+        </div>
+      </div>`;
+  });
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+function renderAutoRingkasan() {
+  const el = document.getElementById('rumusan-auto-ringkasan');
+  if (!el) return;
+  const keys = Object.keys(rumusanPerKriteria);
+  if (keys.length === 0) {
+    el.innerHTML = '<em style="color:#aaa;">— Tiada rumusan per kriteria disimpan lagi. Simpan rumusan untuk K1–K7 dahulu. —</em>';
+    return;
+  }
+
+  const KRIT_NAMA = {1:'Governance',2:'Teaching & Learning',3:'Technopreneurship',4:'Human Resource',5:'Budgetary Allocation',6:'Student Support',7:'Industry-Academia'};
+  const NC_COUNT = { 'Conformance':0, 'Minor Non-Conformance':0, 'Major Non-Conformance':0, 'Observation':0 };
+  let html = '<table style="width:100%;border-collapse:collapse;font-size:12px;">';
+  html += '<thead><tr style="background:#1b4f72;color:white;"><th style="padding:7px 10px;text-align:left;">Kriteria</th><th style="padding:7px 10px;">Keputusan</th><th style="padding:7px 10px;">Auditor</th><th style="padding:7px 10px;">Tarikh</th></tr></thead><tbody>';
+  [1,2,3,4,5,6,7].forEach((kid, i) => {
+    const d = rumusanPerKriteria[kid];
+    if (!d) return;
+    if (NC_COUNT[d.keputusan] !== undefined) NC_COUNT[d.keputusan]++;
+    const bg = i % 2 === 0 ? '#fff' : '#f8faff';
+    const col = d.keputusan === 'Conformance' ? '#27ae60' : d.keputusan === 'Major Non-Conformance' ? '#e74c3c' : d.keputusan === 'Minor Non-Conformance' ? '#e67e22' : '#0c5460';
+    html += `<tr style="background:${bg};"><td style="padding:7px 10px;font-weight:700;">K${kid}: ${KRIT_NAMA[kid]}</td><td style="padding:7px 10px;color:${col};font-weight:600;">${d.keputusan || '—'}</td><td style="padding:7px 10px;">${d.auditor||'—'}</td><td style="padding:7px 10px;">${d.tarikh||'—'}</td></tr>`;
+  });
+  html += '</tbody></table>';
+
+  // Status summary pills
+  html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">';
+  if (NC_COUNT['Conformance'] > 0)          html += `<span style="background:#d4edda;color:#155724;border-radius:6px;padding:3px 10px;font-size:11px;font-weight:700;">✅ Conformance: ${NC_COUNT['Conformance']}</span>`;
+  if (NC_COUNT['Minor Non-Conformance'] > 0) html += `<span style="background:#fff3cd;color:#856404;border-radius:6px;padding:3px 10px;font-size:11px;font-weight:700;">⚠️ Minor NC: ${NC_COUNT['Minor Non-Conformance']}</span>`;
+  if (NC_COUNT['Major Non-Conformance'] > 0) html += `<span style="background:#f8d7da;color:#721c24;border-radius:6px;padding:3px 10px;font-size:11px;font-weight:700;">❌ Major NC: ${NC_COUNT['Major Non-Conformance']}</span>`;
+  if (NC_COUNT['Observation'] > 0)           html += `<span style="background:#d1ecf1;color:#0c5460;border-radius:6px;padding:3px 10px;font-size:11px;font-weight:700;">🔍 Observation: ${NC_COUNT['Observation']}</span>`;
+  html += `<span style="background:#f0f2f7;color:#555;border-radius:6px;padding:3px 10px;font-size:11px;font-weight:700;">${keys.length}/7 kriteria disiapkan</span>`;
+  html += '</div>';
+
+  el.innerHTML = html;
+}
+
 async function simpanRumusan() {
   const el = document.getElementById('rumusan-save-msg');
   const payload = {
-    action:     'simpanRumusanAudit',
-    auditorId:  currentUser,
-    auditor:    document.getElementById('rumusan-auditor').value.trim(),
-    tarikh:     document.getElementById('rumusan-tarikh').value,
-    kriteria:   document.getElementById('rumusan-kriteria').value,
-    keputusan:  document.getElementById('rumusan-keputusan').value,
-    finding:    document.getElementById('rumusan-finding').value.trim(),
-    kelemahan:  document.getElementById('rumusan-kelemahan').value.trim(),
-    syor:       document.getElementById('rumusan-syor').value.trim()
+    action:      'simpanRumusanAudit',
+    auditorId:   currentUser,
+    jenis:       'keseluruhan',
+    auditor:     document.getElementById('rumusan-auditor').value.trim(),
+    tarikh:      document.getElementById('rumusan-tarikh').value,
+    kriteria:    document.getElementById('rumusan-kriteria').value,
+    keputusan:   document.getElementById('rumusan-keputusan').value,
+    finding:     document.getElementById('rumusan-finding').value.trim(),
+    kelemahan:   document.getElementById('rumusan-kelemahan').value.trim(),
+    syor:        document.getElementById('rumusan-syor').value.trim(),
+    kesimpulan:  document.getElementById('rumusan-kesimpulan')?.value.trim() || ''
   };
   if (!payload.auditor || !payload.tarikh) {
     el.textContent = '⚠️ Sila isi nama auditor dan tarikh audit.';
@@ -1726,15 +2266,18 @@ async function simpanRumusan() {
     el.style.borderLeft = '4px solid #ffc107';
     el.style.display = 'block'; return;
   }
+  const btn = document.querySelector('[onclick="simpanRumusan()"]');
+  if (btn) { btn.textContent = '⏳ Menyimpan...'; btn.disabled = true; }
   try {
     const res = await apiCall(payload);
     if (res.status === 'ok') {
-      el.textContent = '✅ Rumusan berjaya disimpan!';
+      el.textContent = '✅ Rumusan Keseluruhan berjaya disimpan!';
       el.style.background = '#d1fae5'; el.style.color = '#065f46';
       el.style.borderLeft = '4px solid #10b981';
       el.style.display = 'block';
     } else { el.textContent = '❌ ' + res.mesej; el.style.display = 'block'; }
   } catch(e) { el.textContent = '❌ Gagal sambung ke pelayan.'; el.style.display = 'block'; }
+  if (btn) { btn.textContent = '💾 Simpan Rumusan Keseluruhan'; btn.disabled = false; }
 }
 
 async function loadDapatanAudit() {
@@ -1956,12 +2499,13 @@ function showPage(pgId) {
   document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
   document.getElementById(pgId).style.display = 'block';
   document.querySelectorAll('.nav-tab').forEach((t, i) => {
-    const pages = ['pg-dashboard','pg-checker','pg-prediction','pg-reminder','pg-audit','pg-blast','pg-pengguna','pg-laporan'];
+    const pages = ['pg-dashboard','pg-checker','pg-prediction','pg-reminder','pg-audit','pg-rumusan','pg-blast','pg-pengguna','pg-laporan'];
     t.classList.toggle('active', pages[i] === pgId);
   });
   if (pgId === 'pg-reminder') renderReminder();
   if (pgId === 'pg-blast')    renderBlastHistory();
   if (pgId === 'pg-laporan')  renderLaporan();
+  if (pgId === 'pg-rumusan')  renderAutoRingkasan();
 }
 
 function openModal(id)  { document.getElementById(id).classList.add('open'); }
@@ -2083,14 +2627,16 @@ function generateWAText() {
   txt += `━━━━━━━━━━━━━━━━━━━━━━\n`;
   txt += `📊 Skor Semasa: *${totalSkor.toFixed(0)} / ${JUMLAH_MAX}* (${pct}%)\n`;
   txt += `🏅 Ramalan Pingat: *${medal.label}*\n\n`;
+  // Per-kriteria summary
+  txt += janaWAReminderKriteria().split('\n').slice(3).join('\n') + '\n\n';
   if (tiada.length > 0) {
-    txt += `❌ *TIADA BUKTI (${tiada.length} indikator):*\n${tiada.join('\n')}\n\n`;
+    txt += `❌ *TIADA BUKTI (${tiada.length} indikator):*\n${tiada.slice(0,15).join('\n')}${tiada.length>15?'\n  ...dan '+(tiada.length-15)+' lagi':''}\n\n`;
   }
   if (separa.length > 0) {
-    txt += `⚠️ *SEPARA LENGKAP (${separa.length} indikator):*\n${separa.join('\n')}\n\n`;
+    txt += `⚠️ *SEPARA LENGKAP (${separa.length} indikator):*\n${separa.slice(0,15).join('\n')}${separa.length>15?'\n  ...dan '+(separa.length-15)+' lagi':''}\n\n`;
   }
   txt += `━━━━━━━━━━━━━━━━━━━━━━\n`;
-  txt += `🔗 Kemaskini di: https://zian160480.github.io/apacc-tracker/\n`;
+  txt += `🔗 Kemaskini di: ${window.location.href}\n`;
   txt += `_Sila lengkapkan bukti sebelum tarikh akhir. Terima kasih._`;
 
   document.getElementById('wa-text').value = txt;
@@ -2259,8 +2805,212 @@ function renderLaporan() {
 }
 
 function cetakLaporanPDF() {
+  // Mark active page for print CSS
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('print-active'));
+  const activePage = document.querySelector('.page[style*="display: block"], .page:not([style*="display: none"])');
+  if (activePage) activePage.classList.add('print-active');
   renderLaporan();
   setTimeout(() => window.print(), 400);
+}
+
+// ═══════════════════════════════════════════════════════
+// 📊 CHART — RADAR + BAR (SVG inline, tanpa library)
+// ═══════════════════════════════════════════════════════
+function renderCharts() {
+  renderRadarChart();
+  renderBarChart();
+}
+
+function renderRadarChart() {
+  const el = document.getElementById('chart-radar');
+  if (!el) return;
+  const W = 280, H = 280, cx = 140, cy = 148, R = 108;
+  const labels = ['K1','K2','K3','K4','K5','K6','K7'];
+  const angles = labels.map((_, i) => (Math.PI * 2 * i / labels.length) - Math.PI / 2);
+
+  // Data bukti
+  const buktiVals = KRITERIA_DATA.map(k => {
+    let s = 0; k.indikator.forEach(ind => { s += parseFloat((evidenceData[ind.id] || {}).markah || 0); });
+    return Math.min(s / k.maxTotal, 1);
+  });
+  // Data audit
+  const auditVals = KRITERIA_DATA.map(k => {
+    const ad = auditData[k.id] || {};
+    return ad.markah !== undefined ? Math.min(parseFloat(ad.markah) / k.maxTotal, 1) : 0;
+  });
+
+  const pt = (r, ang) => [cx + r * Math.cos(ang), cy + r * Math.sin(ang)];
+
+  // Grid rings
+  let gridSvg = '';
+  [0.25, 0.5, 0.75, 1].forEach(ratio => {
+    const pts = angles.map(a => pt(R * ratio, a).join(',')).join(' ');
+    gridSvg += `<polygon points="${pts}" fill="none" stroke="#dde6f0" stroke-width="1"/>`;
+    gridSvg += `<text x="${cx}" y="${cy - R * ratio - 3}" text-anchor="middle" font-size="9" fill="#bbb">${(ratio*100).toFixed(0)}%</text>`;
+  });
+
+  // Axes
+  let axesSvg = angles.map((a, i) => {
+    const [x2, y2] = pt(R, a);
+    return `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="#dde6f0" stroke-width="1"/>`;
+  }).join('');
+
+  // Labels
+  let lblSvg = angles.map((a, i) => {
+    const [x, y] = pt(R + 18, a);
+    const pct = (buktiVals[i] * 100).toFixed(0);
+    return `<text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#1b4f72">${labels[i]}</text>
+            <text x="${x}" y="${y+15}" text-anchor="middle" font-size="9" fill="#888">${pct}%</text>`;
+  }).join('');
+
+  // Bukti polygon
+  const buktiPts = angles.map((a, i) => pt(R * buktiVals[i], a).join(',')).join(' ');
+  // Audit polygon
+  const auditPts = angles.map((a, i) => pt(R * auditVals[i], a).join(',')).join(' ');
+
+  el.innerHTML = `
+    <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="max-width:100%;">
+      ${gridSvg}${axesSvg}
+      <polygon points="${buktiPts}" fill="rgba(46,134,171,0.15)" stroke="#2e86ab" stroke-width="2"/>
+      <polygon points="${auditPts}" fill="rgba(142,68,173,0.12)" stroke="#8e44ad" stroke-width="2" stroke-dasharray="5,3"/>
+      ${lblSvg}
+      <circle cx="${cx}" cy="${cy}" r="3" fill="#1b4f72"/>
+    </svg>
+    <div style="display:flex;gap:12px;justify-content:center;margin-top:6px;font-size:11px;">
+      <span><span style="display:inline-block;width:14px;height:3px;background:#2e86ab;vertical-align:middle;margin-right:4px;border-radius:2px;"></span>Bukti</span>
+      <span><span style="display:inline-block;width:14px;height:3px;background:#8e44ad;vertical-align:middle;margin-right:4px;border-radius:2px;border-top:2px dashed #8e44ad;"></span>Audit</span>
+    </div>`;
+}
+
+function renderBarChart() {
+  const el = document.getElementById('chart-bar');
+  if (!el) return;
+  const labels = KRITERIA_DATA.map(k => `K${k.id}`);
+  const buktiVals = KRITERIA_DATA.map(k => {
+    let s = 0; k.indikator.forEach(ind => { s += parseFloat((evidenceData[ind.id] || {}).markah || 0); });
+    return { v: s, max: k.maxTotal };
+  });
+  const auditVals = KRITERIA_DATA.map(k => {
+    const ad = auditData[k.id] || {};
+    return ad.markah !== undefined ? parseFloat(ad.markah) : null;
+  });
+
+  const W = 420, H = 220, padL = 36, padR = 10, padT = 16, padB = 32;
+  const chartW = W - padL - padR;
+  const chartH = H - padT - padB;
+  const n = labels.length;
+  const groupW = chartW / n;
+  const barW = Math.min(groupW * 0.32, 20);
+  const maxVal = Math.max(...KRITERIA_DATA.map(k => k.maxTotal), 1);
+
+  let bars = '';
+  labels.forEach((lbl, i) => {
+    const x = padL + i * groupW + groupW / 2;
+    const bH = (buktiVals[i].v / maxVal) * chartH;
+    const aH = auditVals[i] !== null ? (auditVals[i] / maxVal) * chartH : 0;
+    const bY = padT + chartH - bH;
+    const aY = padT + chartH - aH;
+    bars += `<rect x="${x - barW - 2}" y="${bY}" width="${barW}" height="${bH}" fill="#2e86ab" rx="2" opacity="0.85"/>`;
+    if (auditVals[i] !== null) {
+      bars += `<rect x="${x + 2}" y="${aY}" width="${barW}" height="${aH}" fill="#8e44ad" rx="2" opacity="0.75"/>`;
+    }
+    // Label
+    bars += `<text x="${x}" y="${padT + chartH + 14}" text-anchor="middle" font-size="10" font-weight="700" fill="#1b4f72">${lbl}</text>`;
+    // Value on top
+    bars += `<text x="${x - barW/2 - 2}" y="${bY - 3}" text-anchor="middle" font-size="8" fill="#2e86ab">${buktiVals[i].v.toFixed(0)}</text>`;
+    if (auditVals[i] !== null && aH > 10) {
+      bars += `<text x="${x + barW/2 + 2}" y="${aY - 3}" text-anchor="middle" font-size="8" fill="#8e44ad">${auditVals[i].toFixed(0)}</text>`;
+    }
+  });
+
+  // Y axis grid
+  let grid = '';
+  [0, 0.25, 0.5, 0.75, 1].forEach(r => {
+    const y = padT + chartH - r * chartH;
+    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#eee" stroke-width="1"/>`;
+    grid += `<text x="${padL - 4}" y="${y + 4}" text-anchor="end" font-size="8" fill="#bbb">${(r * maxVal).toFixed(0)}</text>`;
+  });
+
+  el.innerHTML = `
+    <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="max-width:100%;overflow:visible;">
+      ${grid}
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT+chartH}" stroke="#ddd" stroke-width="1.5"/>
+      <line x1="${padL}" y1="${padT+chartH}" x2="${W-padR}" y2="${padT+chartH}" stroke="#ddd" stroke-width="1.5"/>
+      ${bars}
+    </svg>
+    <div style="display:flex;gap:12px;justify-content:center;margin-top:6px;font-size:11px;">
+      <span><span style="display:inline-block;width:12px;height:12px;background:#2e86ab;border-radius:2px;vertical-align:middle;margin-right:4px;"></span>Bukti</span>
+      <span><span style="display:inline-block;width:12px;height:12px;background:#8e44ad;border-radius:2px;vertical-align:middle;margin-right:4px;"></span>Audit</span>
+    </div>`;
+}
+
+// ═══════════════════════════════════════════════════════
+// 🔐 RESET KATA LALUAN
+// ═══════════════════════════════════════════════════════
+let resetPassTargetId = '';
+
+function bukaResetPass(id, nama) {
+  resetPassTargetId = id;
+  document.getElementById('reset-pass-nama').textContent = nama;
+  document.getElementById('reset-pass-id').textContent   = 'ID: ' + id;
+  document.getElementById('reset-pass-new').value        = '';
+  document.getElementById('reset-pass-confirm').value    = '';
+  document.getElementById('reset-pass-err').style.display = 'none';
+  document.getElementById('reset-pass-ok').style.display  = 'none';
+  openModal('modal-reset-pass');
+}
+
+async function simpanResetPass() {
+  const newPass  = document.getElementById('reset-pass-new').value;
+  const confirm  = document.getElementById('reset-pass-confirm').value;
+  const err      = document.getElementById('reset-pass-err');
+  const ok       = document.getElementById('reset-pass-ok');
+  err.style.display = 'none';
+  if (!newPass || newPass.length < 6) { showErr(err, 'Kata laluan mestilah sekurang-kurangnya 6 aksara.'); return; }
+  if (newPass !== confirm)            { showErr(err, 'Kata laluan tidak sepadan.'); return; }
+  const btn = document.querySelector('#modal-reset-pass .btn-blue');
+  if (btn) { btn.textContent = '⏳ Menyimpan...'; btn.disabled = true; }
+  try {
+    const res = await apiCall({ action: 'resetKataLaluan', id: resetPassTargetId, kataLaluan: newPass, adminId: currentUser });
+    if (res.status === 'ok') {
+      ok.textContent = '✅ Kata laluan berjaya ditukar!';
+      ok.style.display = 'block';
+      setTimeout(() => closeModal('modal-reset-pass'), 1500);
+    } else { showErr(err, res.mesej || 'Gagal menukar kata laluan.'); }
+  } catch(e) { showErr(err, 'Gagal sambung ke pelayan.'); }
+  if (btn) { btn.textContent = '🔑 Simpan Kata Laluan Baru'; btn.disabled = false; }
+}
+
+// ═══════════════════════════════════════════════════════
+// 📱 WHATSAPP AUTO-REMINDER (Blast page)
+// ═══════════════════════════════════════════════════════
+function janaWAReminderKriteria() {
+  const KRIT_NAMA = {1:'Governance',2:'Teaching & Learning',3:'Technopreneurship',4:'Human Resource',5:'Budgetary Allocation',6:'Student Support',7:'Industry-Academia'};
+  let lines = ['📋 *APACC Evidence Tracker — Peringatan Kemajuan*', `📅 ${new Date().toLocaleDateString('ms-MY')}`, ''];
+  let adaReminder = false;
+  KRITERIA_DATA.forEach(k => {
+    let tiada = 0, separa = 0, lengkap = 0, skor = 0;
+    k.indikator.forEach(ind => {
+      const ev = evidenceData[ind.id] || {};
+      const st = ev.status || 'Tiada';
+      if (st === 'Lengkap') lengkap++; else if (st === 'Separa') separa++; else tiada++;
+      skor += parseFloat(ev.markah || 0);
+    });
+    const pct = k.maxTotal > 0 ? ((skor / k.maxTotal) * 100).toFixed(0) : 0;
+    if (tiada > 0 || separa > 0) {
+      adaReminder = true;
+      const statusEmoji = tiada > 0 ? '🔴' : '🟡';
+      lines.push(`${statusEmoji} *K${k.id}: ${KRIT_NAMA[k.id]}*`);
+      lines.push(`   ✅ Lengkap: ${lengkap} | ⚠️ Separa: ${separa} | ❌ Tiada: ${tiada} | ${pct}%`);
+    }
+  });
+  if (!adaReminder) {
+    lines.push('🎉 Semua kriteria dah lengkap! Tahniah!');
+  }
+  lines.push('');
+  lines.push('⚡ Sila kemaskini bukti anda secepat mungkin.');
+  lines.push('🔗 Buka sistem: ' + window.location.href);
+  return lines.join('\n');
 }
 
 </script>
